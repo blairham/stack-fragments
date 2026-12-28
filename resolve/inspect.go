@@ -5,6 +5,7 @@ package resolve
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -27,6 +28,10 @@ type InspectRequest struct {
 	Source  string
 	Version string
 	Path    string
+	// Registries are registries: entries added to the consumer's, winning
+	// over an entry of the same name: a short name to expand, or a
+	// namespace to demand signatures of, given without a stack file.
+	Registries map[string]format.Registry
 	// Offline reads only what is pinned and cached.
 	Offline bool
 }
@@ -81,6 +86,18 @@ func Inspect(ctx context.Context, o Options, req InspectRequest) (*Inspected, er
 // inspectFor reads the consumer req inspects for, and its lock, filling in
 // req's defaults; with no stack file it is an empty consumer and lock.
 func inspectFor(o Options, req *InspectRequest) (*format.Consumer, *lock.Lock, error) {
+	consumer, before, err := consumerFor(o, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(req.Registries) > 0 && consumer.Registries == nil {
+		consumer.Registries = map[string]format.Registry{}
+	}
+	maps.Copy(consumer.Registries, req.Registries)
+	return consumer, before, nil
+}
+
+func consumerFor(o Options, req *InspectRequest) (*format.Consumer, *lock.Lock, error) {
 	if req.StackFile == "" {
 		return &format.Consumer{}, lock.New(), nil
 	}

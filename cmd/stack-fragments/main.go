@@ -24,7 +24,9 @@ func run(args []string, ui cli.Ui) int {
 	c.Commands = map[string]cli.CommandFactory{
 		"index":         func() (cli.Command, error) { return &indexCommand{ui: ui}, nil },
 		"index rebuild": func() (cli.Command, error) { return &indexRebuildCommand{ui: ui}, nil },
+		"list":          func() (cli.Command, error) { return &listCommand{ui: ui}, nil },
 		"pack":          func() (cli.Command, error) { return &packCommand{ui: ui, env: os.Getenv}, nil },
+		"show":          func() (cli.Command, error) { return &showCommand{ui: ui}, nil },
 		"serve":         func() (cli.Command, error) { return &serveCommand{ui: ui}, nil },
 		"version":       func() (cli.Command, error) { return &versionCommand{ui: ui}, nil },
 	}

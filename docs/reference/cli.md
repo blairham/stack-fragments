@@ -32,6 +32,77 @@ path or `self`, requirements first.
 - Credentials come from `-docker-config` (default `~/.docker/config.json`). `-plain-http` talks
   HTTP to a local registry.
 
+## Reading fragments
+
+`list` and `show` (and `render`, `validate` and `catalog`) read any OCI registry directly, with
+the credentials a container tool uses: nothing has to run but the registry. They share these
+options:
+
+| Option | |
+|---|---|
+| `-stack` | A stack file: its `registries:` expand short names and name the identities signatures must carry, and its lock pins versions. Default: `./stack.yaml` when there is one. |
+| `-issuer`, `-identity` | Given together: the identity the source's namespace must be signed by, written as a `registries:` entry writes it (`{name}` and `{version}` are replaced). |
+| `-trusted-root` | A Sigstore trusted root. Default: the embedded public-good root. |
+| `-offline` | Read only the cache: the namespace index last read, and fragments and signatures read before. |
+| `-docker-config`, `-cache-dir`, `-plain-http` | As for `pack`. |
+
+**Signatures are verified exactly as resolution verifies them.** When the stack file's
+`registries:` entry for the namespace names an identity, or `-issuer` and `-identity` do, the
+fragment must carry a valid signature by it, or the command fails. Otherwise nothing is demanded,
+and `show` says the signer was not verified.
+
+**Offline.** Every online read caches what it read: the namespace's index, by namespace, and
+fragments and signatures, by digest. Offline, a version is selected from the cached index (a
+schema-2 index records each version's digest), and the fragment and its signatures are read from
+the cache. A namespace never read online fails offline with "not cached".
+
+### list
+
+```sh
+stack-fragments list [registry.example.dev/acme]
+```
+
+Lists each fragment the namespace has published, with its latest version and description, from
+the namespace's index. With no namespace, lists every OCI namespace the stack file's
+`registries:` name.
+
+```text
+FRAGMENT                         LATEST  DESCRIPTION
+registry.example.dev/acme/db     1.1.0   A database at db:5432.
+registry.example.dev/acme/web    0.3.0   A web server in front of the database.
+```
+
+### show
+
+```sh
+stack-fragments show registry.example.dev/acme/db[@<version>]
+```
+
+Shows one fragment as resolution would read it: the version a use with that version selects (or
+the stack file's lock pins), its digest, the signer its signature was verified for, its
+description, inputs and requirements, and every published version (the repository's tags online,
+the index offline). The source is anything a `use:` writes (a short name through `registries:`,
+`oci://…`, a git URL, a local path) or `<registry>/<repository>`.
+
+```text
+db 1.1.0
+
+  source    oci://registry.example.dev/acme/db
+  pin       sha256:7b2d…
+  signer    https://git.example.dev/acme/fragments/.github/workflows/publish.yml@refs/tags/db/v1.1.0 (verified)
+  versions  1.0.0, 1.1.0
+
+A database at db:5432.
+
+Inputs:
+  NAME             TYPE    DEFAULT     DESCRIPTION
+  password_secret  string  (required)  The secret holding the superuser's password.
+  port             int     5432        The port.
+
+Requires:
+  none
+```
+
 ## index rebuild
 
 ```sh
