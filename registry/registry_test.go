@@ -4,7 +4,10 @@
 package registry_test
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -136,7 +139,8 @@ func TestIndex(t *testing.T) {
 		{"acme/db", "1.9.0", ""},
 		{"acme/web", "0.1.0", "a web server"},
 	} {
-		if _, err := pub.AddToIndex(t.Context(), spec(t, host, p.repo), p.v, p.desc); err != nil {
+		rel := registry.Release{Digest: "sha256:" + strings.Repeat("0", 64), Description: p.desc}
+		if _, err := pub.AddToIndex(t.Context(), spec(t, host, p.repo), p.v, rel); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,4 +159,87 @@ func TestIndex(t *testing.T) {
 	if err != nil || len(empty.Fragments) != 0 {
 		t.Fatalf("empty index: %+v %v", empty, err)
 	}
+}
+
+// TestIndexSchemasReadEachOther holds the index's compatibility promise: a
+// schema-1 index, as published before schema 2, reads with no releases,
+// and a schema-2 index reads in a schema-1 reader's shape with nothing it
+// knows changed.
+func TestIndexSchemasReadEachOther(t *testing.T) {
+	v1 := `{"fragments":{"db":{"description":"a database","latest":"0.1.0","versions":["0.1.0"]}},` +
+		`"formatVersion":"stack-fragments/v1alpha1"}`
+	idx, err := registry.DecodeIndex([]byte(v1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := idx.Fragments["db"]; idx.Schema != 0 || e.Latest != "0.1.0" || e.Description != "a database" ||
+		e.Releases != nil {
+		t.Fatalf("schema 1 read as %+v", idx)
+	}
+
+	host := start(t)
+	rel := registry.Release{
+		Digest: "sha256:" + strings.Repeat("a", 64), Description: "a database",
+		Inputs:   []registry.IndexInput{{Name: "port", Type: "int", Default: 5432}},
+		Requires: []registry.Requirement{{Source: "oci://example.dev/acme/disk", Version: "^1"}},
+	}
+	if _, err := client(t, true).AddToIndex(t.Context(), spec(t, host, "acme/db"), "0.1.0", rel); err != nil {
+		t.Fatal(err)
+	}
+	cfg := indexConfig(t, host, "acme")
+	var old struct {
+		Fragments map[string]struct {
+			Description string   `json:"description"`
+			Latest      string   `json:"latest"`
+			Versions    []string `json:"versions"`
+		} `json:"fragments"`
+		FormatVersion string `json:"formatVersion"`
+	}
+	if err := json.Unmarshal(cfg, &old); err != nil {
+		t.Fatal(err)
+	}
+	if e := old.Fragments["db"]; e.Latest != "0.1.0" || e.Description != "a database" ||
+		strings.Join(e.Versions, ",") != "0.1.0" || old.FormatVersion != "stack-fragments/v1alpha1" {
+		t.Fatalf("a schema-1 reader read %+v from %s", old, cfg)
+	}
+	if !strings.Contains(string(cfg), `"schema":2`) ||
+		!strings.Contains(string(cfg), `"inputs":[{"default":5432,"name":"port","type":"int"}]`) {
+		t.Fatalf("schema 2 config: %s", cfg)
+	}
+}
+
+// indexConfig returns the raw config of a namespace's index.
+func indexConfig(t *testing.T, host, ns string) []byte {
+	t.Helper()
+	get := func(path, accept string) []byte {
+		req, err := http.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"http://"+host+"/v2/"+ns+"/index/"+path,
+			http.NoBody,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept", accept)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: %s %v", path, resp.Status, err)
+		}
+		return b
+	}
+	var m struct {
+		Config struct {
+			Digest string `json:"digest"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(get("manifests/latest", "application/vnd.oci.image.manifest.v1+json"), &m); err != nil {
+		t.Fatal(err)
+	}
+	return get("blobs/"+m.Config.Digest, "*/*")
 }

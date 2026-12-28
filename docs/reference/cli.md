@@ -22,13 +22,27 @@ path or `self`, requirements first.
 - A requirement already naming a git or OCI source is kept as written. A short registry name
   (`acme/db`) is refused: a published fragment cannot rely on a consumer's `registries:` mapping.
   Two fragments in one closure with the same name are refused.
-- Each published version is added to the namespace index.
+- Each published version is added to the namespace index, with its inputs and requirements
+  (see [registry.md](registry.md#the-index)). **`-no-index`** leaves the index alone: publishers
+  that may run at once use it and leave the index to one serialized `index rebuild`.
 - **`-sign`** signs each published fragment keylessly (see [signing.md](signing.md)), with the
   OIDC token from `-identity-token`, `SIGSTORE_ID_TOKEN`, or the CI job's ambient token. A
   release's identity is bound to its own tag, so with `-sign` every requirement must already be
   released: a changed requirement is refused before anything is published, with the tag to push.
 - Credentials come from `-docker-config` (default `~/.docker/config.json`). `-plain-http` talks
   HTTP to a local registry.
+
+## index rebuild
+
+```sh
+stack-fragments index rebuild registry.example.dev/acme [db web ...]
+```
+
+Rebuilds the namespace's index from the registry: every fragment the index lists plus the names
+given, each with every version its repository has tagged, read from the fragments themselves. A
+fragment with no published version is left out. A registry offers no portable way to list
+repositories, so name any fragment the index has lost. It prints each fragment's versions and the
+new index's digest. Takes `-docker-config`, `-cache-dir` and `-plain-http` like `pack`.
 
 ## serve
 

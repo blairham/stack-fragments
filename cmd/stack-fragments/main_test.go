@@ -92,3 +92,47 @@ func TestIdentityToken(t *testing.T) {
 		t.Fatalf("flag: %q", tok)
 	}
 }
+
+func TestPackNoIndexThenRebuild(t *testing.T) {
+	srv, err := server.New(server.Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	host := strings.TrimPrefix(ts.URL, "http://")
+	dir := t.TempDir()
+	creds, file := filepath.Join(dir, "config.json"), filepath.Join(dir, "fragment.yaml")
+	frag := "apiVersion: stack-fragments/v1alpha1\nkind: Fragment\nname: db\nstack:\n  services:\n    db: {image: example.dev/db}\n"
+	for p, b := range map[string]string{creds: "{}", file: frag} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	common := []string{"-plain-http", "-docker-config", creds, "-cache-dir", t.TempDir()}
+	for _, c := range []struct {
+		want string
+		args []string
+	}{
+		{
+			args: append(append([]string{"pack", "-no-index", "-to", "oci://" + host + "/acme", "-repo-root", dir}, common...), file),
+			want: "published  oci://" + host + "/acme/db 0.1.0",
+		},
+		{
+			args: append(append([]string{"index", "rebuild"}, common...), host+"/acme", "db"),
+			want: "db                       0.1.0\nwrote " + host + "/acme/index:latest sha256:",
+		},
+	} {
+		ui := cli.NewMockUi()
+		if code := run(c.args, ui); code != 0 {
+			t.Fatalf("%v: exit %d: %s", c.args, code, ui.ErrorWriter.String())
+		}
+		if out := ui.OutputWriter.String(); !strings.Contains(out, c.want) {
+			t.Fatalf("%v: output %q lacks %q", c.args, out, c.want)
+		}
+	}
+	ui := cli.NewMockUi()
+	if code := run([]string{"index", "rebuild", "acme"}, ui); code == 0 {
+		t.Fatal("index rebuild took a namespace without a registry")
+	}
+}

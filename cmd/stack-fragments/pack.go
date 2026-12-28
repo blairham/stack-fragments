@@ -53,32 +53,32 @@ Options:
                    else the CI job's ambient token.
   -fulcio-url      Default: ` + defaultFulcio + `
   -rekor-url       Default: ` + defaultRekor + `
-  -docker-config   Registry credentials file. Default: ~/.docker/config.json.
-  -cache-dir       Default: the user cache directory.
-  -plain-http      Talk HTTP to the registry (a local one).
+  -no-index        Leave the namespace's index alone. Publishers that may run
+                   at once use it, and leave the index to one serialized
+                   "stack-fragments index rebuild".` + clientHelp + `
 `)
 }
 
 type packFlags struct {
-	to, version, repoRoot, token, fulcio, rekor, dockerConfig, cacheDir string
-	plan, sign, plainHTTP                                               bool
+	clientFlags
+	to, version, repoRoot, token, fulcio, rekor string
+	plan, sign, noIndex                         bool
 }
 
 func (c *packCommand) flags(args []string) (*packFlags, []string, error) {
 	f := &packFlags{}
 	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
 	fs.Usage = func() { c.ui.Output(c.Help()) }
+	f.register(fs)
 	fs.StringVar(&f.to, "to", "", "")
 	fs.StringVar(&f.version, "version", "", "")
 	fs.StringVar(&f.repoRoot, "repo-root", ".", "")
 	fs.StringVar(&f.token, "identity-token", "", "")
 	fs.StringVar(&f.fulcio, "fulcio-url", defaultFulcio, "")
 	fs.StringVar(&f.rekor, "rekor-url", defaultRekor, "")
-	fs.StringVar(&f.dockerConfig, "docker-config", "", "")
-	fs.StringVar(&f.cacheDir, "cache-dir", "", "")
 	fs.BoolVar(&f.plan, "plan", false, "")
 	fs.BoolVar(&f.sign, "sign", false, "")
-	fs.BoolVar(&f.plainHTTP, "plain-http", false, "")
+	fs.BoolVar(&f.noIndex, "no-index", false, "")
 	if err := fs.Parse(args); err != nil {
 		return nil, nil, err
 	}
@@ -108,7 +108,7 @@ func (c *packCommand) pack(ctx context.Context, f *packFlags, file string) error
 	if err != nil {
 		return err
 	}
-	client, err := c.client(f)
+	client, err := f.client()
 	if err != nil {
 		return err
 	}
@@ -132,31 +132,11 @@ func (c *packCommand) pack(ctx context.Context, f *packFlags, file string) error
 		}
 		signer = registry.KeylessSigner{FulcioURL: f.fulcio, RekorURL: f.rekor, IDToken: token}
 	}
-	if err := pack.Publish(ctx, client, plan, signer); err != nil {
+	if err := pack.Publish(ctx, client, plan, pack.PublishOptions{Signer: signer, NoIndex: f.noIndex}); err != nil {
 		return err
 	}
 	c.report(plan, "published")
 	return nil
-}
-
-func (c *packCommand) client(f *packFlags) (*registry.Client, error) {
-	cache := f.cacheDir
-	if cache == "" {
-		dir, err := os.UserCacheDir()
-		if err != nil {
-			return nil, err
-		}
-		cache = filepath.Join(dir, "stack-fragments")
-	}
-	cfg := f.dockerConfig
-	if cfg == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			if p := filepath.Join(home, ".docker", "config.json"); fileExists(p) {
-				cfg = p
-			}
-		}
-	}
-	return registry.New(registry.Options{CacheDir: cache, DockerConfig: cfg, PlainHTTP: f.plainHTTP})
 }
 
 func (c *packCommand) report(plan *pack.Plan, verb string) {
@@ -167,9 +147,4 @@ func (c *packCommand) report(plan *pack.Plan, verb string) {
 		}
 		c.ui.Output(fmt.Sprintf("%-10s %s %s %s", state, s.Source.Canonical(), s.Version, s.Digest))
 	}
-}
-
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
 }

@@ -117,8 +117,21 @@ func TestPackClosure(t *testing.T) {
 	if strings.Contains(web, "path:") {
 		t.Errorf("a path survived the rewrite:\n%s", web)
 	}
-	if err := pack.Publish(t.Context(), c, p, nil); err != nil {
+	if err := pack.Publish(t.Context(), c, p, pack.PublishOptions{}); err != nil {
 		t.Fatal(err)
+	}
+	idx, err := c.ReadIndex(t.Context(), host, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := idx.Fragments["web"].Releases["1.0.0"]
+	if idx.Schema != registry.IndexSchema || rel.Digest != p.Steps[2].Digest || len(rel.Requires) != 2 ||
+		rel.Requires[0].Source != "oci://"+host+"/acme/db" || rel.Requires[0].Version != "0.1.0" {
+		t.Fatalf("index records web 1.0.0 as %+v (schema %d)", rel, idx.Schema)
+	}
+	if in := idx.Fragments["db"].Releases["0.1.0"].Inputs; len(in) != 1 || in[0].Name != "port" ||
+		in[0].Type != "int" || in[0].Default != float64(5432) {
+		t.Fatalf("index records db's inputs as %+v", in)
 	}
 
 	if got := summary(plan(t, c, tgt, dir, "1.0.0")); got != "db@0.1.0:reused cache@0.1.0:reused web@1.0.0:reused" {
@@ -160,11 +173,57 @@ func (refuseSigner) Sign(context.Context, []byte) ([]byte, error) { return nil, 
 func TestSigningNeedsReleasedRequirements(t *testing.T) {
 	c, tgt, _ := setup(t)
 	p := plan(t, c, tgt, repo(t), "1.0.0")
-	if err := pack.Publish(t.Context(), c, p, refuseSigner{}); !errors.Is(err, pack.ErrUnreleased) {
+	if err := pack.Publish(
+		t.Context(),
+		c,
+		p,
+		pack.PublishOptions{Signer: refuseSigner{}},
+	); !errors.Is(
+		err,
+		pack.ErrUnreleased,
+	) {
 		t.Fatalf("err = %v", err)
 	}
 	if vs, _ := c.Versions(t.Context(), p.Steps[0].Source); len(vs) != 0 {
 		t.Fatalf("something was published before the refusal: %v", vs)
+	}
+}
+
+// TestNoIndexThenRebuild publishes without touching the index, as
+// publishers that run at once do, and leaves the index to one rebuild,
+// which must name the fragments the index does not list yet.
+func TestNoIndexThenRebuild(t *testing.T) {
+	c, tgt, host := setup(t)
+	p := plan(t, c, tgt, repo(t), "1.0.0")
+	if err := pack.Publish(t.Context(), c, p, pack.PublishOptions{NoIndex: true}); err != nil {
+		t.Fatal(err)
+	}
+	idx, err := c.ReadIndex(t.Context(), host, "acme")
+	if err != nil || len(idx.Fragments) != 0 {
+		t.Fatalf("NoIndex wrote the index: %+v %v", idx, err)
+	}
+	if _, _, rerr := c.RebuildIndex(t.Context(), host, "acme", []string{"db", "web"}); rerr != nil {
+		t.Fatal(rerr)
+	}
+	// A second rebuild names only cache: the index remembers db and web.
+	idx, _, err = c.RebuildIndex(t.Context(), host, "acme", []string{"cache", "never-published"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(idx.Fragments))
+	for _, n := range []string{"cache", "db", "never-published", "web"} {
+		if e, ok := idx.Fragments[n]; ok {
+			got = append(got, n+"@"+e.Latest+"="+e.Releases[e.Latest].Digest)
+		}
+	}
+	want := []string{
+		"cache@0.1.0=" + p.Steps[1].Digest, "db@0.1.0=" + p.Steps[0].Digest, "web@1.0.0=" + p.Steps[2].Digest,
+	}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("rebuilt index:\n got %v\nwant %v", got, want)
+	}
+	if d := idx.Fragments["web"].Description; d != "" {
+		t.Fatalf("web has no description, yet %q", d)
 	}
 }
 
