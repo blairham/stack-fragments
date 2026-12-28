@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/blairham/stack-fragments/compare/v0.1.0...v0.1.1) (2026-12-28)
+
+
+### Fixed
+
+* **cli:** report the module version go install records ([#35](https://github.com/blairham/stack-fragments/issues/35)) ([e745e88](https://github.com/blairham/stack-fragments/commit/e745e88d3146faea0dc4d08e78e2f619a03e7728)), closes [#34](https://github.com/blairham/stack-fragments/issues/34)
+
 ## [0.1.0](https://github.com/blairham/stack-fragments/compare/v0.0.0...v0.1.0) (2026-12-28)
 
 
