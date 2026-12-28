@@ -71,6 +71,11 @@ func TestSplitRefusals(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"template without name", "registries: {acme: https://x.example.dev/a}\n", "exactly once, not 0"},
 		{"template twice", "registries: {acme: \"{name}/{name}\"}\n", "not 2"},
+		{
+			"identity without issuer",
+			"registries: {acme: {template: \"oci://r.example.dev/a/{name}\", identity: x}}\n",
+			"identity and issuer are given together",
+		},
 		{"use not a list", "use: {source: x}\n", "use: must be a list"},
 		{"use without source", "use:\n  - version: 1\n", "use[0].source: is required"},
 		{"unknown use key", "use:\n  - source: x\n    order: false\n", "use[0].order: is not a known key"},

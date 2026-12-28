@@ -6,6 +6,7 @@ package resolve
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/blairham/stack-fragments/format"
 	"github.com/blairham/stack-fragments/lock"
+	"github.com/blairham/stack-fragments/registry"
 	"github.com/blairham/stack-fragments/source"
 )
 
@@ -28,6 +30,26 @@ type OCI interface {
 	// Fetch returns the fragment document at digest. Offline, it reads only
 	// what is cached and fails otherwise.
 	Fetch(ctx context.Context, s source.Spec, digest string, offline bool) ([]byte, error)
+	// Verify checks that the manifest at digest, version of s, is signed
+	// by trust's identity, and returns the subject it verified.
+	Verify(ctx context.Context, s source.Spec, version, digest string, trust registry.Trust, offline bool) (string, error)
+}
+
+// trustFor returns the trust a consumer's registries: entry demands of an
+// OCI source: the entry whose template, given the source's name, is that
+// source, and which names an identity.
+func (r *run) trustFor(s source.Spec) (registry.Trust, bool) {
+	for _, ns := range slices.Sorted(maps.Keys(r.consumer.Registries)) {
+		reg := r.consumer.Registries[ns]
+		if reg.Identity == "" {
+			continue
+		}
+		t, err := source.Parse(strings.Replace(reg.Template, format.NameSubstitution, registry.Name(s), 1), "", nil)
+		if err == nil && t.Canonical() == s.Canonical() {
+			return registry.Trust{Issuer: reg.Issuer, Identity: reg.Identity}, true
+		}
+	}
+	return registry.Trust{}, false
 }
 
 // frameKind is what a use was written in.
@@ -360,6 +382,14 @@ func (r *run) fetchOCI(spec source.Spec, w want) (fetched, error) {
 	data, err := r.o.OCI.Fetch(r.ctx, spec, entry.Digest, r.req.Offline)
 	if err != nil {
 		return fetched{}, err
+	}
+	if trust, ok := r.trustFor(spec); ok {
+		signer, verr := r.o.OCI.Verify(r.ctx, spec, entry.Version, entry.Digest, trust, r.req.Offline)
+		if verr != nil {
+			return fetched{}, verr
+		}
+		entry.Signer = signer
+		r.pins[key] = entry
 	}
 	return fetched{
 		data: data, source: key, entry: entry, memoKey: key + "@" + entry.Digest,

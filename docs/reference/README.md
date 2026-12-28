@@ -7,5 +7,5 @@
 | [sources.md](sources.md) | The source grammar, registry templates, versions and suffixes, and the git fetcher |
 | [resolve.md](resolve.md) | Resolution order, dependsOn edges, conflicts, self inside fragments and the lock modes |
 | [registry.md](registry.md) | Fragment artifacts, tags, the namespace index, the client and the reference server |
-| signing | Keyless signing and verification (lands with signing) |
+| [signing.md](signing.md) | Keyless signing, per-namespace trust and verification on resolve |
 | CLI | `pack`, `publish` and the reference server (lands with `pack`) |
