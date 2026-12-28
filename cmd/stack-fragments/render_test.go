@@ -82,5 +82,5 @@ func TestValidate(t *testing.T) {
 	)
 	st := filepath.Join(dir, "stack.yaml")
 	contains(t, "bad use", runFails(t, append(base, st)...), st+":6:7: use[1].with.prot: is not an input of db")
-	contains(t, "good stack", runOK(t, append(base, filepath.Join(dir, "good-stack.yaml"))...), "ok (1 uses, 2 documents)")
+	contains(t, "good stack", runOK(t, append(base, filepath.Join(dir, "good-stack.yaml"))...), "ok (1 use, 2 documents)")
 }

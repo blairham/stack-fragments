@@ -1,7 +1,24 @@
 # CLI
 
-`stack-fragments` packs and publishes fragments and serves the reference registry. Install it with
+`stack-fragments` publishes fragments, reads them from any OCI registry (list, show, render,
+validate), builds a namespace's static catalog, and keeps a namespace's index. Install it with
 `go install github.com/blairham/stack-fragments/cmd/stack-fragments@<version>`.
+
+**Nothing has to run but a registry.** Fragments are OCI artifacts, so publishing, browsing,
+rendering and resolving all talk to the registry directly, like fetching a plugin. `serve` is an
+optional extra: a small registry for tests or for self-hosting from a directory, never something
+the other commands need.
+
+| Command | |
+|---|---|
+| [`pack`](#pack) | Publish a fragment and its local requirements |
+| [`list`](#list) | List a namespace's fragments from its index |
+| [`show`](#show) | One fragment's description, inputs, requirements, versions and verified signer |
+| [`render`](#render) | Render a fragment locally, as a use would |
+| [`validate`](#validate) | Check a fragment, or a stack file's uses, with line numbers |
+| [`catalog`](#catalog) | Build a static catalog site of a namespace |
+| [`index rebuild`](#index-rebuild) | Rebuild a namespace's index from the registry |
+| [`serve`](#serve) | Optional: the reference registry, from a directory |
 
 ## pack
 
@@ -156,12 +173,44 @@ fragment with no published version is left out. A registry offers no portable wa
 repositories, so name any fragment the index has lost. It prints each fragment's versions and the
 new index's digest. Takes `-docker-config`, `-cache-dir` and `-plain-http` like `pack`.
 
+## catalog
+
+```sh
+stack-fragments catalog -out site [-title …] [-alias …] [-issuer … -identity …] registry.example.dev/acme
+```
+
+Builds a static site of the namespace into `-out`:
+
+| Path | |
+|---|---|
+| `index.html` | Every fragment, its latest version and description |
+| `<name>/index.html` | The fragment's latest version: description, source, digest, signer, a `use:` snippet to copy, inputs, requirements (linked within the namespace) and every version |
+| `<name>/<version>/index.html` | The same for each version |
+| `index.json` | The namespace's index as the catalog read it, with every release filled in |
+| `.nojekyll` | So a host that would otherwise process the site serves it as it is |
+
+- Every page is plain HTML with its style inline and reads with **no script**. The one script, a
+  copy button for the snippet, is optional: without it the button stays hidden and the snippet is
+  plain text.
+- With `-issuer` and `-identity`, every version's signature is verified for that identity, and a
+  version that does not verify **fails the build**. The pages show the verified signer, and the
+  snippets carry the same `registries:` entry. Without them, the site says signatures were not
+  checked.
+- `-alias` is the `registries:` key the snippets use (default: the namespace's last element).
+  `-title` heads every page.
+- The output is deterministic: the same namespace gives the same bytes, so a regenerated site
+  changes only when something was published.
+- Any static host serves it. kind-fragments rebuilds its catalog after every publish and deploys
+  it to GitHub Pages: see its `publish-stack-fragment.yml`.
+
 ## serve
 
 ```sh
 stack-fragments serve -dir /var/lib/fragments [-addr 127.0.0.1:5000] [-write-token-file token]
 ```
 
-Serves the reference registry (see [registry.md](registry.md)) from one directory. Reads are
-public; pushes need the token when one is set. Serve anything but localhost behind a
-TLS-terminating proxy.
+**Optional.** Nothing else in this CLI needs it: every other command works against any OCI
+registry. `serve` is for tests and for self-hosting a namespace from one directory when you have
+no registry. It serves the reference registry (see [registry.md](registry.md)). Reads are public;
+pushes need the token when one is set. Serve anything but localhost behind a TLS-terminating
+proxy.

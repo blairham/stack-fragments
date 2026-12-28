@@ -22,6 +22,7 @@ func run(args []string, ui cli.Ui) int {
 	c := cli.NewCLI("stack-fragments", version)
 	c.Args = args
 	c.Commands = map[string]cli.CommandFactory{
+		"catalog":       func() (cli.Command, error) { return &catalogCommand{ui: ui}, nil },
 		"index":         func() (cli.Command, error) { return &indexCommand{ui: ui}, nil },
 		"index rebuild": func() (cli.Command, error) { return &indexRebuildCommand{ui: ui}, nil },
 		"list":          func() (cli.Command, error) { return &listCommand{ui: ui}, nil },

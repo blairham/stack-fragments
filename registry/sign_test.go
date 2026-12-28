@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/blairham/stack-fragments/browse"
+	"github.com/blairham/stack-fragments/catalog"
 	"github.com/blairham/stack-fragments/format"
 	"github.com/blairham/stack-fragments/lock"
 	"github.com/blairham/stack-fragments/registry"
@@ -314,5 +315,49 @@ func TestBrowseVerifiesWithoutAStackFile(t *testing.T) {
 	}
 	if _, err = empty.Index(t.Context(), host, "acme"); !errors.Is(err, registry.ErrNotCached) {
 		t.Fatalf("offline with nothing cached: err = %v", err)
+	}
+}
+
+// TestCatalogVerifiesEveryVersion builds a catalog that demands a signer:
+// the signer is shown, and a version that does not verify fails the build.
+func TestCatalogVerifiesEveryVersion(t *testing.T) {
+	vs, err := ca.NewVirtualSigstore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := start(t)
+	s := spec(t, host, "acme/db")
+	pub := client(t, true)
+	d, err := pub.Publish(t.Context(), s, "1.0.0", frag("1"), registry.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := registry.Trust{Issuer: issuer, Identity: workflow}
+	if err = pub.Sign(t.Context(), s, d, virtualSigner{ca: vs, subject: trust.Subject("db", "1.0.0")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = pub.RebuildIndex(t.Context(), host, "acme", []string{"db"}); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := registry.New(registry.Options{CacheDir: t.TempDir(), PlainHTTP: true, TrustedMaterial: vs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := catalog.Options{Client: reader, Registry: host, Namespace: "acme", Trust: &trust}
+	site, err := catalog.Build(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<span class="ok">verified</span> <code class="digest">` + workflow + `@refs/tags/db/v1.0.0</code>`,
+		"    issuer: " + issuer + "\n    identity: " + workflow + "\n",
+	} {
+		if !strings.Contains(string(site["db/index.html"]), want) {
+			t.Errorf("db/index.html lacks %q", want)
+		}
+	}
+	o.Trust = &registry.Trust{Issuer: issuer, Identity: workflow + "-other"}
+	if _, err = catalog.Build(t.Context(), o); !errors.Is(err, registry.ErrUntrusted) {
+		t.Fatalf("another identity: err = %v", err)
 	}
 }

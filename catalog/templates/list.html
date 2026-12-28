@@ -1,0 +1,20 @@
+{{template "head" .}}
+<h1>Fragments</h1>
+{{if .Rows -}}
+<table>
+<thead><tr><th>Fragment</th><th>Latest</th><th>Description</th>{{if .Verified}}<th>Signed</th>{{end}}</tr></thead>
+<tbody>
+{{- range .Rows}}
+<tr><td><a href="{{.Name}}/">{{.Name}}</a></td><td>{{.Latest}}</td><td>{{.Description}}</td>{{if $.Verified}}<td class="ok">verified</td>{{end}}</tr>
+{{- end}}
+</tbody>
+</table>
+{{- else -}}
+<p class="muted">This namespace has published nothing yet.</p>
+{{- end}}
+<h2>Use one</h2>
+<p>Each fragment's page has a <code>use:</code> snippet to paste into a stack file. To browse from a terminal instead, with no server:</p>
+<pre>stack-fragments list {{.Namespace}}
+stack-fragments show {{.Namespace}}/&lt;fragment&gt;</pre>
+<p>The namespace's index, as this catalog read it, is <a href="index.json">index.json</a>.</p>
+{{template "foot" .}}
