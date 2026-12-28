@@ -1,0 +1,146 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// The fragment resolver contract (docs/reference/resolver.md): a plugin that
+// resolves a stack file's use: entries into stack overlays, in merge order,
+// and keeps the stack's lock. The host passes paths; the plugin reads the
+// stack file, reads and writes the lock, and fetches fragments. Credentials
+// reach it only through its environment and the docker config path a request
+// names; everything it caches goes under the cache directory a request names.
+syntax = "proto3";
+
+package stackfragments.resolver.v1;
+
+option go_package = "github.com/blairham/stack-fragments/resolver/resolverv1;resolverv1";
+
+service Resolver {
+  // Resolve resolves a stack file and writes its lock when the mode allows.
+  // A refusal is FAILED_PRECONDITION with an ErrorInfo reason of CONFLICT,
+  // NOT_LOCKED or STALE; a signature problem PERMISSION_DENIED with UNSIGNED
+  // or UNTRUSTED; missing credentials UNAUTHENTICATED; a document problem
+  // INVALID_ARGUMENT.
+  rpc Resolve(ResolveRequest) returns (ResolveResponse);
+  // Inspect reads one fragment, as a use would name it, and writes nothing.
+  rpc Inspect(InspectRequest) returns (InspectResponse);
+}
+
+// Mode says what a resolution may do to the lock.
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  // Refuse any change: every source must be pinned already.
+  MODE_LOCKED = 1;
+  // Pin sources the lock does not hold; move none.
+  MODE_ENSURE = 2;
+  // Re-select the pins update_only names, or every pin.
+  MODE_UPDATE = 3;
+}
+
+// Host is what the host lends the plugin.
+message Host {
+  // cache_dir is an absolute directory the plugin owns: git clones, fetched
+  // fragments and signatures go under it. Required.
+  string cache_dir = 1;
+  // docker_config is an absolute path to registry credentials. Optional.
+  string docker_config = 2;
+  // trusted_root is an absolute path to a signing trusted root. Optional:
+  // the plugin carries the public-good one.
+  string trusted_root = 3;
+  // plain_http talks HTTP to registries: for one on localhost.
+  bool plain_http = 4;
+}
+
+message ResolveRequest {
+  Host host = 1;
+  // stack_file is the consumer's stack file, absolute. Required.
+  string stack_file = 2;
+  // lock_file defaults to stack-fragments.lock beside stack_file.
+  string lock_file = 3;
+  // repo_root is the repository self paths are relative to; it defaults to
+  // stack_file's directory.
+  string repo_root = 4;
+  Mode mode = 5;
+  // update_only names the sources MODE_UPDATE re-selects, by lock key or
+  // as written; empty re-selects every one.
+  repeated string update_only = 6;
+  // offline reads only what is pinned and cached.
+  bool offline = 7;
+}
+
+// Overlay is one fragment's rendered stack, to merge in order.
+message Overlay {
+  string name = 1;
+  // source is the canonical source the fragment came from.
+  string source = 2;
+  string version = 3;
+  // pin is the commit or manifest digest.
+  string pin = 4;
+  // content is the overlay: a stack document.
+  bytes content = 5;
+}
+
+// Pin is one lock entry.
+message Pin {
+  string version = 1;
+  string commit = 2;
+  string digest = 3;
+  string signer = 4;
+}
+
+// Change is one lock entry added (no from), removed (no to) or moved.
+message Change {
+  string key = 1;
+  Pin from = 2;
+  Pin to = 3;
+}
+
+message ResolveResponse {
+  // overlays are in merge order: requirements before their requirers.
+  repeated Overlay overlays = 1;
+  // changes are what this resolution did to the lock.
+  repeated Change changes = 2;
+}
+
+message InspectRequest {
+  Host host = 1;
+  // stack_file, when set, is the consumer: its registries: and its lock's
+  // pin apply. Absolute.
+  string stack_file = 2;
+  string lock_file = 3;
+  string repo_root = 4;
+  // source, version and path are what a use writes.
+  string source = 5;
+  string version = 6;
+  string path = 7;
+  bool offline = 8;
+}
+
+// Input is one value a use passes with with:.
+message Input {
+  string name = 1;
+  string type = 2;
+  // default_yaml is the default as a YAML document; empty when there is none.
+  string default_yaml = 3;
+  string description = 4;
+  bool required = 5;
+}
+
+// Requirement is one fragment the inspected one requires.
+message Requirement {
+  string source = 1;
+  string version = 2;
+  string path = 3;
+}
+
+message InspectResponse {
+  string name = 1;
+  string description = 2;
+  string source = 3;
+  string version = 4;
+  string pin = 5;
+  string signer = 6;
+  // inputs are sorted by name.
+  repeated Input inputs = 7;
+  repeated Requirement requires = 8;
+  // content is the fragment document as published.
+  bytes content = 9;
+}

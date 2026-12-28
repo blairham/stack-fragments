@@ -58,6 +58,15 @@
     }
   ],
   "packages": {
-    ".": {}
+    ".": {
+      "exclude-paths": [
+        "resolver/default"
+      ]
+    },
+    "resolver/default": {
+      "component": "resolver/default",
+      "include-component-in-tag": true,
+      "tag-separator": "/"
+    }
   }
 }
