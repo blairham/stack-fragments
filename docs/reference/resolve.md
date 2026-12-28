@@ -45,6 +45,13 @@ fragment, in merge order, keeping the consumer's lock beside the stack file.
 `Update` re-selects every source, or only those `UpdateOnly` names (by lock key or as written).
 With `Offline`, a source must be locked and its tree cached: nothing touches the network.
 
+## Inspecting one fragment
+
+`resolve.Inspect` reads the one fragment a use would name, decoded but not rendered, with the same
+sources, signature checks and limits. Given the consumer's stack file it uses that file's
+`registries:` and its lock's pin; a source the lock does not pin takes the version a resolution
+would select now. It never writes the lock.
+
 ## Limits
 
 Each fragment is bounded by the format's limits; all overlays of one stack together by
