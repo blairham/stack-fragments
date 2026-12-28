@@ -7,12 +7,27 @@ package main
 
 import (
 	"os"
+	"runtime/debug"
+	"strings"
 
 	"github.com/hashicorp/cli"
 )
 
-// version is set at build time.
-var version = "dev"
+// version is the release, set at build time with -ldflags -X, or else
+// read from the module version go install records.
+var version = buildVersion("dev", debug.ReadBuildInfo)
+
+// buildVersion is set, unless it is "dev" and the binary records a module
+// version: go install at a tag records that tag, a local build "(devel)".
+func buildVersion(set string, read func() (*debug.BuildInfo, bool)) string {
+	if set != "dev" {
+		return set
+	}
+	if bi, ok := read(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return strings.TrimPrefix(bi.Main.Version, "v")
+	}
+	return set
+}
 
 func main() {
 	os.Exit(run(os.Args[1:], &cli.BasicUi{Reader: os.Stdin, Writer: os.Stdout, ErrorWriter: os.Stderr}))
