@@ -138,7 +138,7 @@ func (c *validateCommand) validateFragment(
 	if err != nil {
 		return "", located(err, file, data, "render.")
 	}
-	return fmt.Sprintf("%s: ok (rendered with its defaults: %d documents)", file, len(res.Overlays)), nil
+	return fmt.Sprintf("%s: ok (rendered with its defaults: %s)", file, count(len(res.Overlays), "document")), nil
 }
 
 func (c *validateCommand) validateStack(ctx context.Context, f *readFlags, file string, data []byte) (string, error) {
@@ -161,9 +161,9 @@ func (c *validateCommand) validateStack(ctx context.Context, f *readFlags, file 
 	if err != nil {
 		return "", located(err, file, data, "")
 	}
-	msg := fmt.Sprintf("%s: ok (%d uses, %d documents)", file, len(consumer.Use), len(res.Overlays))
+	msg := fmt.Sprintf("%s: ok (%s, %s)", file, count(len(consumer.Use), "use"), count(len(res.Overlays), "document"))
 	if len(res.Changes) > 0 {
-		msg += fmt.Sprintf("; the lock lacks %d pins a resolution would add", len(res.Changes))
+		msg += fmt.Sprintf("; a resolution would add %s to the lock", count(len(res.Changes), "pin"))
 	}
 	return msg, nil
 }
@@ -197,4 +197,12 @@ func located(err error, file string, data []byte, strip string) error {
 		lines = append(lines, fmt.Sprintf("%s: %s", fe.Name, p.String()))
 	}
 	return fmt.Errorf("%w\n%s", fe.Kind, strings.Join(lines, "\n"))
+}
+
+// count is n words, the word plural unless n is 1.
+func count(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }

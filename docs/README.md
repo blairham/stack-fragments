@@ -4,7 +4,7 @@
 
 | Doc | What it covers |
 |---|---|
-| [getting-started.md](getting-started.md) | **Start here.** A stack that uses a fragment, locked and updated |
+| [getting-started.md](getting-started.md) | **Start here.** Browse a public namespace, check a signer, render a fragment and validate a stack that uses it, with nothing running |
 | [troubleshooting.md](troubleshooting.md) | Every refusal message, what causes it, and setup problems |
 
 ## Reference

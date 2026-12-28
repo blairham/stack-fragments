@@ -1,0 +1,54 @@
+{{template "head" .}}
+<h1>{{.Name}} <small>{{.Version}}{{if ne .Version .Latest}} (latest is <a href="{{.Root}}{{.Name}}/">{{.Latest}}</a>){{end}}</small></h1>
+{{if .Description}}<p>{{.Description}}</p>{{end}}
+<dl>
+<dt>Source</dt><dd><code>{{.Source}}</code></dd>
+<dt>Digest</dt><dd><code class="digest">{{.Digest}}</code></dd>
+<dt>Signer</dt><dd>{{if .Signer}}<span class="ok">verified</span> <code class="digest">{{.Signer}}</code>{{else}}<span class="warn">not checked</span>{{end}}</dd>
+</dl>
+
+<h2>Use it</h2>
+<div class="snippet">
+<pre id="snippet">{{.Snippet}}</pre>
+<button type="button" data-copy="snippet" hidden>Copy</button>
+</div>
+<p class="muted">Preview it with <code>stack-fragments render {{.Source}}@{{.Version}}</code>.</p>
+
+<h2>Inputs</h2>
+{{if .Inputs -}}
+<table>
+<thead><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+<tbody>
+{{- range .Inputs}}
+<tr><td><code>{{.Name}}</code></td><td>{{.Type}}</td><td>{{if .Required}}<strong>required</strong>{{else if .Default}}<code>{{.Default}}</code>{{end}}</td><td>{{.Description}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- else -}}
+<p class="muted">None.</p>
+{{- end}}
+
+<h2>Requires</h2>
+{{if .Requires -}}
+<table>
+<thead><tr><th>Source</th><th>Version</th></tr></thead>
+<tbody>
+{{- range .Requires}}
+<tr><td>{{if .Link}}<a href="{{$.Root}}{{.Link}}"><code>{{.Source}}</code></a>{{else}}<code>{{.Source}}</code>{{end}}</td><td>{{.Version}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- else -}}
+<p class="muted">Nothing.</p>
+{{- end}}
+
+<h2>Versions</h2>
+<table>
+<thead><tr><th>Version</th><th>Digest</th>{{if .Verified}}<th>Signer</th>{{end}}</tr></thead>
+<tbody>
+{{- range .Versions}}
+<tr><td>{{if .Current}}<strong>{{.Version}}</strong>{{else}}<a href="{{$.Root}}{{.Link}}">{{.Version}}</a>{{end}}</td><td><code class="digest">{{.Digest}}</code></td>{{if $.Verified}}<td><code class="digest">{{.Signer}}</code></td>{{end}}</tr>
+{{- end}}
+</tbody>
+</table>
+{{template "foot" .}}

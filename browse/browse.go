@@ -117,11 +117,70 @@ func (b *Browser) Versions(ctx context.Context, s source.Spec) ([]string, error)
 // online; offline, a view that selects versions from the cached index and
 // reads fragments and signatures only from the cache. Resolution can then
 // run online-mode, selecting what it has not pinned, without the network.
+//
+// Online, each version selected is recorded with its digest in the cached
+// index, so a fragment read once selects offline even when the
+// namespace's index is older than schema 2 and records no digests.
 func (b *Browser) OCI() resolve.OCI {
 	if !b.o.Offline {
-		return b.o.Client
+		return recordingOCI{Client: b.o.Client, b: b}
 	}
 	return cachedOCI{b: b}
+}
+
+// recordingOCI is the registry, recording each selection in the cached
+// index.
+type recordingOCI struct {
+	*registry.Client
+	b *Browser
+}
+
+func (r recordingOCI) Select(ctx context.Context, s source.Spec, want string) (string, string, error) {
+	v, d, err := r.Client.Select(ctx, s, want)
+	if err != nil {
+		return "", "", err
+	}
+	if rerr := r.b.record(s, v, d); rerr != nil {
+		return "", "", rerr
+	}
+	return v, d, nil
+}
+
+// record adds version v of s, at digest d, to the cached index of its
+// namespace, unless the cache already records that digest.
+func (b *Browser) record(s source.Spec, v, d string) error {
+	p, err := b.indexPath(s.Registry, registry.Namespace(s))
+	if err != nil {
+		return err
+	}
+	idx := &registry.Index{Fragments: map[string]registry.IndexEntry{}}
+	if data, rerr := os.ReadFile(p); rerr == nil { //nolint:gosec // under CacheDir, from checked names
+		if idx, err = registry.DecodeIndex(data); err != nil {
+			return err
+		}
+	}
+	name := registry.Name(s)
+	e := idx.Fragments[name]
+	if e.Releases[v].Digest == d {
+		return nil
+	}
+	if !slices.Contains(e.Versions, v) {
+		e.Versions = append(e.Versions, v)
+		sortVersions(e.Versions)
+		e.Latest = e.Versions[len(e.Versions)-1]
+	}
+	if e.Releases == nil {
+		e.Releases = map[string]registry.Release{}
+	}
+	rel := e.Releases[v]
+	rel.Digest = d
+	e.Releases[v] = rel
+	idx.Fragments[name] = e
+	data, err := json.Marshal(idx)
+	if err != nil {
+		return err
+	}
+	return writeFile(p, data)
 }
 
 type cachedOCI struct{ b *Browser }
