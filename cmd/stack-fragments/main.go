@@ -26,7 +26,9 @@ func run(args []string, ui cli.Ui) int {
 		"index rebuild": func() (cli.Command, error) { return &indexRebuildCommand{ui: ui}, nil },
 		"list":          func() (cli.Command, error) { return &listCommand{ui: ui}, nil },
 		"pack":          func() (cli.Command, error) { return &packCommand{ui: ui, env: os.Getenv}, nil },
+		"render":        func() (cli.Command, error) { return &renderCommand{ui: ui}, nil },
 		"show":          func() (cli.Command, error) { return &showCommand{ui: ui}, nil },
+		"validate":      func() (cli.Command, error) { return &validateCommand{ui: ui}, nil },
 		"serve":         func() (cli.Command, error) { return &serveCommand{ui: ui}, nil },
 		"version":       func() (cli.Command, error) { return &versionCommand{ui: ui}, nil },
 	}

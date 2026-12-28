@@ -437,3 +437,25 @@ func TestPlacementKeysListed(t *testing.T) {
 		t.Fatalf("PlacementKeys = %v", keys)
 	}
 }
+
+func TestLocate(t *testing.T) {
+	doc := []byte("apiVersion: stack-fragments/v1alpha1\nkind: Fragment\nname: db\ninputs:\n  port:\n    type: number\n" +
+		"stack:\n  services:\n    db:\n      ports:\n        - {host: 5432}\n        - 80\n")
+	for _, c := range []struct {
+		path      string
+		line, col int
+		ok        bool
+	}{
+		{"inputs.port.type", 6, 5, true},
+		{"stack.services.db.ports[1]", 12, 11, true},
+		{"stack.services.db.ports[0].host", 11, 12, true},
+		{"inputs.port.missing", 5, 3, false},
+		{"", 1, 1, true},
+		{"nowhere", 1, 1, false},
+	} {
+		line, col, ok := format.Locate(doc, c.path)
+		if line != c.line || col != c.col || ok != c.ok {
+			t.Errorf("%q: %d:%d %v, want %d:%d %v", c.path, line, col, ok, c.line, c.col, c.ok)
+		}
+	}
+}

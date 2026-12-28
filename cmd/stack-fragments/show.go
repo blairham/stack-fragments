@@ -51,14 +51,15 @@ func (c *showCommand) Run(args []string) int {
 	fs := flag.NewFlagSet("show", flag.ContinueOnError)
 	fs.Usage = func() { c.ui.Output(c.Help()) }
 	f.register(fs)
-	if err := fs.Parse(args); err != nil {
+	pos, err := parseArgs(fs, args)
+	if err != nil {
 		return 1
 	}
-	if fs.NArg() != 1 {
+	if len(pos) != 1 {
 		c.ui.Error("show needs one <source>[@<version>]")
 		return 1
 	}
-	out, err := c.show(&f, fs.Arg(0))
+	out, err := c.show(&f, pos[0])
 	if err != nil {
 		c.ui.Error(err.Error())
 		return 1

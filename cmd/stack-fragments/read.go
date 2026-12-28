@@ -223,3 +223,20 @@ func (t *table) flush() error {
 	}
 	return t.w.Flush()
 }
+
+// parseArgs parses fs over args and returns the positional arguments,
+// taking flags after them too: render <source> --with k=v.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return pos, nil
+		}
+		pos = append(pos, rest[0])
+		args = rest[1:]
+	}
+}

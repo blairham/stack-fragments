@@ -93,6 +93,9 @@ type Request struct {
 	// Offline refuses every network call: a source must be locked and
 	// cached.
 	Offline bool
+	// DryRun writes no lock: Result.Changes are the changes the mode would
+	// make.
+	DryRun bool
 }
 
 // Overlay is one rendered fragment: a stack-spec stack document.
@@ -178,6 +181,9 @@ func (r *run) finish() (*Result, error) {
 			descs = append(descs, c.String())
 		}
 		return nil, fmt.Errorf("%w: %s would change:\n  %s", ErrStale, r.req.LockFile, strings.Join(descs, "\n  "))
+	}
+	if r.req.DryRun {
+		return res, nil
 	}
 	written, err := lock.Update(r.req.LockFile, func(l *lock.Lock) error {
 		l.Fragments = after.Fragments

@@ -45,10 +45,11 @@ func (c *listCommand) Run(args []string) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	fs.Usage = func() { c.ui.Output(c.Help()) }
 	f.register(fs)
-	if err := fs.Parse(args); err != nil {
+	pos, err := parseArgs(fs, args)
+	if err != nil {
 		return 1
 	}
-	if err := c.list(&f, fs.Args()); err != nil {
+	if err := c.list(&f, pos); err != nil {
 		c.ui.Error(err.Error())
 		return 1
 	}
