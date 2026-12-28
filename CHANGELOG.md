@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.0](https://github.com/blairham/stack-fragments/compare/v0.0.0...v0.1.0) (2026-12-28)
+
+
+### Added
+
+* **catalog:** a static catalog site built from a namespace's index ([#33](https://github.com/blairham/stack-fragments/issues/33)) ([edbcb34](https://github.com/blairham/stack-fragments/commit/edbcb3424b4177f0152c77d45e08ef6c3b29a8aa)), closes [#32](https://github.com/blairham/stack-fragments/issues/32)
+* **cli:** list and show fragments straight from any OCI registry ([#29](https://github.com/blairham/stack-fragments/issues/29)) ([61dc44d](https://github.com/blairham/stack-fragments/commit/61dc44d6cc6094de3a41d380342dd3a360a39311)), closes [#27](https://github.com/blairham/stack-fragments/issues/27)
+* **cli:** render and validate fragments locally ([#31](https://github.com/blairham/stack-fragments/issues/31)) ([92b4754](https://github.com/blairham/stack-fragments/commit/92b4754fb988e9b284f290a3a7c9cc5ad1f5cb0a)), closes [#30](https://github.com/blairham/stack-fragments/issues/30)
+* **registry:** index schema 2 with each version's inputs and requirements ([#26](https://github.com/blairham/stack-fragments/issues/26)) ([98d42a4](https://github.com/blairham/stack-fragments/commit/98d42a4b789ba6c3c9d9d48462712337cf450149)), closes [#25](https://github.com/blairham/stack-fragments/issues/25)
+
 ## 0.0.0 (2026-12-28)
 
 
