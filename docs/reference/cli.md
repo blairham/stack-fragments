@@ -103,6 +103,47 @@ Requires:
   none
 ```
 
+### render
+
+```sh
+stack-fragments render registry.example.dev/acme/db[@<version>] [-with port=6000 ...] [-f values.yaml]
+```
+
+Renders one fragment, and every fragment it requires, as a `use:` with these values would, and
+prints the stack-spec documents in merge order, requirements first, each headed by a comment
+naming its source, version and pin. Binding is resolution's own: a key the fragment does not
+declare, a missing required input, or a value of the wrong shape is an error. Nothing is written:
+a source the stack file's lock does not pin takes the version a resolution would select now.
+
+- `-with k=v` gives one input, its value read as YAML (`8080` is an int, `[a, b]` a list, `{a: 1}`
+  a map). Repeat it. It wins over `-f`.
+- `-f` is a YAML file mapping inputs to values, as a `use:` writes them under `with:`.
+- Flags may follow the source.
+
+### validate
+
+```sh
+stack-fragments validate [fragment.yaml | stack.yaml]
+```
+
+Checks one file and reports every problem it can find with its location, then exits non-zero:
+
+```text
+invalid fragment
+db/fragment.yaml:5:10: inputs.port.type: "number" is not an input type: one of [string int bool list map]
+stack.yaml:6:7: use[1].with.prot: is not an input of db (inputs: [port tags])
+```
+
+- **A fragment file** (its `kind` is `Fragment`) gets every static check: header, inputs and
+  defaults, tokens, placement keys. When it has no required input, it is then rendered with its
+  defaults, so its requirements are resolved and bound and its body is checked as a stack-spec
+  overlay.
+- **A stack file** has each fragment its `use:` names resolved, bound to its `with:` values and
+  rendered, as a resolution would. It uses the lock's pins, adds nothing to the lock, and says how
+  many pins a resolution would add. The rest of the file is decoded by stack-spec.
+- With no file, `./fragment.yaml`, else `./stack.yaml`.
+- A problem inside a required fragment names that fragment instead of a line.
+
 ## index rebuild
 
 ```sh
