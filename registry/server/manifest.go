@@ -57,13 +57,13 @@ func (s *Server) manifest(w http.ResponseWriter, req *http.Request, r route) {
 // resolve turns a tag or digest into a digest this repository holds.
 func (s *Server) resolve(name, ref string) (string, bool) {
 	if digestRE.MatchString(ref) {
-		_, err := os.Stat(s.repoPath(name, "manifests", strings.TrimPrefix(ref, "sha256:")))
+		_, err := os.Stat(s.repoPath(name, "manifests", strings.TrimPrefix(ref, "sha256:"), ""))
 		return ref, err == nil
 	}
 	if !tagRE.MatchString(ref) {
 		return "", false
 	}
-	b, err := os.ReadFile(s.repoPath(name, "tags", ref))
+	b, err := os.ReadFile(s.repoPath(name, "tags", ref, ""))
 	if err != nil || !digestRE.Match(b) {
 		return "", false
 	}
@@ -76,7 +76,7 @@ func (s *Server) getManifest(w http.ResponseWriter, req *http.Request, r route) 
 		apiError(w, http.StatusNotFound, "MANIFEST_UNKNOWN", r.ref)
 		return
 	}
-	media, err := os.ReadFile(s.repoPath(r.name, "manifests", strings.TrimPrefix(digest, "sha256:")))
+	media, err := os.ReadFile(s.repoPath(r.name, "manifests", strings.TrimPrefix(digest, "sha256:"), ""))
 	if err != nil {
 		apiError(w, http.StatusNotFound, "MANIFEST_UNKNOWN", r.ref)
 		return
@@ -168,11 +168,11 @@ func (s *Server) saveManifest(r route, digest string, doc *manifestDoc, body []b
 	if err := writeAtomic(s.blobPath(digest), body); err != nil {
 		return err
 	}
-	if err := writeAtomic(s.repoPath(r.name, "manifests", hexd), []byte(doc.MediaType)); err != nil {
+	if err := writeAtomic(s.repoPath(r.name, "manifests", hexd, ""), []byte(doc.MediaType)); err != nil {
 		return err
 	}
 	if tagRE.MatchString(r.ref) && !digestRE.MatchString(r.ref) {
-		if err := writeAtomic(s.repoPath(r.name, "tags", r.ref), []byte(digest)); err != nil {
+		if err := writeAtomic(s.repoPath(r.name, "tags", r.ref, ""), []byte(digest)); err != nil {
 			return err
 		}
 	}
@@ -199,7 +199,7 @@ func (s *Server) referrers(w http.ResponseWriter, req *http.Request, r route) {
 		return
 	}
 	filter := req.URL.Query().Get("artifactType")
-	dir := s.repoPath(r.name, "referrers", strings.TrimPrefix(r.ref, "sha256:"))
+	dir := s.repoPath(r.name, "referrers", strings.TrimPrefix(r.ref, "sha256:"), "")
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		apiError(w, http.StatusInternalServerError, "UNKNOWN", err.Error())
@@ -231,7 +231,7 @@ func (s *Server) tags(w http.ResponseWriter, req *http.Request, r route) {
 		apiError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "tags are listed with GET")
 		return
 	}
-	entries, err := os.ReadDir(s.repoPath(r.name, "tags"))
+	entries, err := os.ReadDir(s.repoPath(r.name, "tags", "", ""))
 	if err != nil {
 		apiError(w, http.StatusNotFound, "NAME_UNKNOWN", r.name)
 		return

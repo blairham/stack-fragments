@@ -167,12 +167,28 @@ func apiError(w http.ResponseWriter, status int, code, msg string) {
 	}
 }
 
+// The path builders below take values the request routing has already
+// matched against strict patterns. Each refuses "..", too, so no path they
+// build can leave the server's directory even if a pattern were loosened;
+// a refused value maps to a name nothing is ever stored under.
+
+const invalidPath = "invalid"
+
 func (s *Server) blobPath(digest string) string {
-	return filepath.Join(s.o.Dir, "blobs", "sha256", strings.TrimPrefix(digest, "sha256:"))
+	hexd := strings.TrimPrefix(digest, "sha256:")
+	if strings.Contains(hexd, "..") {
+		return filepath.Join(s.o.Dir, "blobs", invalidPath)
+	}
+	return filepath.Join(s.o.Dir, "blobs", "sha256", hexd)
 }
 
-func (s *Server) repoPath(name string, parts ...string) string {
-	return filepath.Join(append([]string{s.o.Dir, "repositories", filepath.FromSlash(name)}, parts...)...)
+// repoPath is a repository's directory, or kind's directory in it, or
+// entry a (and b) under that.
+func (s *Server) repoPath(name, kind, a, b string) string {
+	if strings.Contains(name, "..") || strings.Contains(a, "..") || strings.Contains(b, "..") {
+		return filepath.Join(s.o.Dir, "repositories", invalidPath)
+	}
+	return filepath.Join(s.o.Dir, "repositories", filepath.FromSlash(name), kind, a, b)
 }
 
 func (s *Server) blob(w http.ResponseWriter, req *http.Request, r route) {
@@ -234,7 +250,12 @@ func (s *Server) newUpload() (string, error) {
 	return id, f.Close()
 }
 
-func (s *Server) uploadPath(id string) string { return filepath.Join(s.o.Dir, "uploads", id) }
+func (s *Server) uploadPath(id string) string {
+	if strings.Contains(id, "..") {
+		return filepath.Join(s.o.Dir, "uploads", invalidPath)
+	}
+	return filepath.Join(s.o.Dir, "uploads", id)
+}
 
 func (s *Server) appendChunk(w http.ResponseWriter, req *http.Request, r route) {
 	f, err := os.OpenFile(s.uploadPath(r.ref), os.O_WRONLY|os.O_APPEND, 0o600)
