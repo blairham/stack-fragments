@@ -12,6 +12,12 @@ stored as an OCI referrer of the manifest, so any registry with the referrers AP
 fallback, holds it beside the fragment. The library takes the OIDC token and the service URLs as
 options; it reads no environment.
 
+Because a signature is bound to one release's tag (see *Trust*), a signed
+[`pack`](cli.md#pack) publishes only fragments released by their own tag: every requirement in
+the closure must already be published, unchanged, at its own version. A changed requirement is
+refused before anything is published, naming the tag to release it from. An unsigned pack has
+no such rule.
+
 ## Trust
 
 A consumer names who signs a namespace in its `registries:` entry:

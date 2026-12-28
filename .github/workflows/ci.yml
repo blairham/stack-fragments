@@ -26,3 +26,44 @@ jobs:
   ci:
     name: CI
     uses: blairham/.github/.github/workflows/go-ci.yml@f94bb921c3a450d85b8eb85c4c60317a3124f6e0 # v0.0.9
+    with:
+      # The repository holds two Go modules (Makefile MODULES); `go build
+      # ./...` at the root reaches only the main one.
+      build-command: make build
+      test-command: make test
+
+  # The resolver plugin built and published exactly as publish-plugin.yml
+  # does, but to an OCI layout on the runner and signed with a throwaway dev
+  # key, so a plugin that would not publish is found before its release.
+  plugin:
+    name: Plugin artifact
+    runs-on: ubuntu-latest
+    env:
+      PLUGIN_REGISTRY: github.com/blairham/plugin-registry/cmd/plugin-registry@v0.6.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: resolver/default/go.mod
+          check-latest: true
+          cache: true
+          cache-dependency-path: resolver/default/go.sum
+      - name: Build and publish the resolver to a local layout
+        run: |
+          set -euo pipefail
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          go run "$PLUGIN_REGISTRY" dev keygen
+          key="$XDG_CONFIG_HOME/blairham/dev-key.pem"
+          args=()
+          for arch in amd64 arm64; do
+            out="$RUNNER_TEMP/dist/linux-$arch/fragment-resolver"
+            (cd resolver/default && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags='-s -w' -o "$out" .)
+            args+=("-binary=linux/$arch=$out")
+          done
+          go run "$PLUGIN_REGISTRY" publish -to="oci-layout://$RUNNER_TEMP/layout" \
+            -address=blairham/stack/fragment-resolver/default -family=fragment-resolver \
+            -version=0.0.0 -protocol=1 -dev-key="$key" "${args[@]}" | tee "$RUNNER_TEMP/publish.log"
+          grep -q '^Published ' "$RUNNER_TEMP/publish.log"

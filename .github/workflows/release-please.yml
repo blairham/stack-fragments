@@ -50,6 +50,19 @@ jobs:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # The resolver plugin's own releases (resolver/vX.Y.Z) would otherwise
+      # take Latest from the library's.
+      - name: Keep the main module's release marked Latest
+        if: steps.release.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json tagName --jq '[.[].tagName | select(test("^v[0-9]"))] | first')
+          if [ -n "$tag" ] && [ "$tag" != null ]; then
+            gh release edit "$tag" --latest
+          fi
 
   release:
     name: Release

@@ -9,3 +9,4 @@
 | [registry.md](registry.md) | Fragment artifacts, tags, the namespace index, the client and the reference server |
 | [signing.md](signing.md) | Keyless signing, per-namespace trust and verification on resolve |
 | [cli.md](cli.md) | `stack-fragments pack` (closure publishing and versions) and `serve` |
+| [resolver.md](resolver.md) | The resolver plugin: its family and handshake, the Resolve and Inspect calls, what the host lends and the error reasons |

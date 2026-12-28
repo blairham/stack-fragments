@@ -11,8 +11,7 @@
 stacks: a database, a broker, the services around them, written once with typed inputs and used
 by any stack that needs them, pinned like an image digest.
 
-> **Status: pre-release.** The repository is being set up; the format and the resolver land in the
-> next pull requests. Until `v1`, breaking changes are allowed.
+> **Status: pre-release.** Until `v1`, breaking changes are allowed.
 
 ## Why
 
@@ -28,18 +27,30 @@ with a reference server in this repository.
 
 - **The format library** ([`format`](docs/reference/format.md)): decoding a fragment, strict
   binding, tokens, placement refusal, limits, and splitting a stack file's `use:` off.
-
-Still to land:
-
-- **resolution:** from git, an OCI registry, a local path, or the consuming repository itself;
-- **pinning:** one lock per consumer, holding immutable pins that move only on an explicit update;
-- **a registry protocol anyone can host,** with a reference server and a client;
-- **`pack`:** builds publishable fragments, and publishes a fragment together with its
+- **Resolution** ([`resolve`](docs/reference/resolve.md)): from git, an OCI registry, a local
+  path, or the consuming repository itself, in merge order.
+- **Pinning** ([`lock`](docs/reference/lock.md)): one lock per consumer, holding immutable pins
+  that move only on an explicit update.
+- **A registry protocol anyone can host** ([`registry`](docs/reference/registry.md)), with a
+  reference server, a client, and keyless signing trusted per namespace
+  ([signing](docs/reference/signing.md)).
+- **`pack`** ([CLI](docs/reference/cli.md)): publishes a fragment together with its local
   requirements.
+- **The resolver plugin** ([resolver](docs/reference/resolver.md)): resolution served to any tool
+  over the plugin protocol.
 
 ## Quick start
 
-Lands with the first release.
+The `stack-fragments` command (`pack` and the reference registry's `serve`) installs with Go:
+
+```sh
+go install github.com/blairham/stack-fragments/cmd/stack-fragments@latest
+```
+
+Each release also carries the tagged source archive and a signed `checksums.txt`
+([SECURITY.md](SECURITY.md) shows how to verify it). There is no Homebrew formula: this
+repository is a library, a plugin and a small command, not an end-user tool. Tools that use
+fragments resolve and pin the resolver plugin themselves.
 
 ## How it runs
 
@@ -55,7 +66,6 @@ See [docs/](docs/README.md).
 
 ### Known gaps
 
-- The resolver, lock, registry and `pack` are not built yet.
 - Fragments have no features, outputs or capabilities ([RFC 0001](docs/rfcs/0001-fragment-format.md#known-gaps-accepted)):
   an optional part is a fragment of its own.
 
