@@ -224,15 +224,15 @@ func untar(r io.Reader, dest, dir string) error {
 		if h.Typeflag != tar.TypeReg {
 			continue
 		}
+		if strings.Contains(h.Name, "..") || !filepath.IsLocal(filepath.FromSlash(h.Name)) {
+			return fmt.Errorf("git: archive entry %q escapes the tree", h.Name)
+		}
 		rel := path.Clean(h.Name)
 		if dir != "." {
 			var ok bool
 			if rel, ok = strings.CutPrefix(rel, dir+"/"); !ok {
 				continue
 			}
-		}
-		if rel == ".." || strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
-			return fmt.Errorf("git: archive entry %q escapes the tree", h.Name)
 		}
 		if err := writeFile(filepath.Join(dest, filepath.FromSlash(rel)), tr); err != nil {
 			return err
