@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -20,21 +21,72 @@ import (
 	"github.com/blairham/stack-fragments/version"
 )
 
+// IndexSchema is the index schema this package writes. Schema 1 (no schema
+// field) lists each fragment's versions, latest version and description;
+// schema 2 adds [IndexEntry.Releases]. Every addition is a new field, so a
+// reader of an older schema reads a newer index and ignores what it does
+// not know.
+const IndexSchema = 2
+
 // Index lists what a namespace has published, so a registry can be browsed
 // without a catalog API. It is the config of the manifest at
 // <registry>/<namespace>/index:latest.
 type Index struct {
 	Fragments     map[string]IndexEntry `json:"fragments"`
 	FormatVersion string                `json:"formatVersion"`
+	// Schema is the index schema: 0 for an index written before schema 2.
+	Schema int `json:"schema,omitempty"`
 }
 
 // IndexEntry is one fragment in an index.
 type IndexEntry struct {
-	Description string `json:"description,omitempty"`
+	// Releases describe each published version, keyed by version. An index
+	// of schema 1, or a version an older publisher added, has no entry for
+	// it: read the fragment itself then.
+	Releases    map[string]Release `json:"releases,omitempty"`
+	Description string             `json:"description,omitempty"`
 	// Latest is the highest published version.
 	Latest string `json:"latest"`
 	// Versions are every published version, lowest first.
 	Versions []string `json:"versions"`
+}
+
+// Release is what an index records of one published version: enough to
+// browse it, show its inputs and requirements, and read it by digest,
+// without fetching the fragment. It is not signed: a reader that trusts a
+// namespace verifies the fragment at Digest, never the index.
+type Release struct {
+	// Digest is the version's manifest digest.
+	Digest      string        `json:"digest"`
+	Description string        `json:"description,omitempty"`
+	Inputs      []IndexInput  `json:"inputs,omitempty"`
+	Requires    []Requirement `json:"requires,omitempty"`
+}
+
+// IndexInput is one input a release declares.
+type IndexInput struct {
+	// Default is the input's default, as a JSON value; absent when the
+	// input has none.
+	Default     any    `json:"default,omitempty"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+// NewRelease describes frag, published at digest with the requirements
+// requires, for an index.
+func NewRelease(frag *format.Fragment, digest string, requires []Requirement) Release {
+	r := Release{Digest: digest, Description: frag.Description, Requires: requires}
+	for _, name := range frag.InputNames() {
+		in := frag.Inputs[name]
+		ii := IndexInput{Name: name, Type: in.Type, Description: in.Description, Required: in.Required}
+		if v, ok := in.DefaultValue(); ok {
+			ii.Default = v
+		}
+		r.Inputs = append(r.Inputs, ii)
+	}
+	return r
 }
 
 const maxIndexBytes = 4 << 20
@@ -72,9 +124,14 @@ func (c *Client) ReadIndex(ctx context.Context, registry, namespace string) (*In
 	if err != nil {
 		return nil, err
 	}
-	idx := empty
-	if err := json.Unmarshal(cb, idx); err != nil {
-		return nil, err
+	return DecodeIndex(cb)
+}
+
+// DecodeIndex reads an index config, of any schema.
+func DecodeIndex(b []byte) (*Index, error) {
+	idx := &Index{}
+	if err := json.Unmarshal(b, idx); err != nil {
+		return nil, fmt.Errorf("registry: index: %w", err)
 	}
 	if idx.Fragments == nil {
 		idx.Fragments = map[string]IndexEntry{}
@@ -82,28 +139,144 @@ func (c *Client) ReadIndex(ctx context.Context, registry, namespace string) (*In
 	return idx, nil
 }
 
-// AddToIndex records version of s in its namespace's index and returns the
-// index manifest's digest. Two publishers updating one index at once can
-// lose an entry; the next publish restores it, as the index is rebuilt from
-// what it already lists plus the new version.
-func (c *Client) AddToIndex(ctx context.Context, s source.Spec, ver, description string) (string, error) {
+// AddToIndex records version ver of s, described by rel, in its namespace's
+// index and returns the index manifest's digest. Two publishers updating
+// one index at once can lose an entry: publishers that may run at once
+// should publish without updating the index and leave it to one
+// serialized [Client.RebuildIndex].
+func (c *Client) AddToIndex(ctx context.Context, s source.Spec, ver string, rel Release) (string, error) {
 	ns := Namespace(s)
 	idx, err := c.ReadIndex(ctx, s.Registry, ns)
 	if err != nil {
 		return "", err
 	}
-	name := Name(s)
-	e := idx.Fragments[name]
+	idx.Fragments[Name(s)] = withRelease(idx.Fragments[Name(s)], ver, rel)
+	return c.writeIndex(ctx, s.Registry, ns, idx)
+}
+
+// withRelease returns e with version ver, described by rel, added.
+func withRelease(e IndexEntry, ver string, rel Release) IndexEntry {
 	if !slices.Contains(e.Versions, ver) {
 		e.Versions = append(e.Versions, ver)
 	}
 	sortVersions(e.Versions)
 	e.Latest = e.Versions[len(e.Versions)-1]
-	if description != "" {
-		e.Description = description
+	if e.Releases == nil {
+		e.Releases = map[string]Release{}
 	}
-	idx.Fragments[name] = e
-	return c.writeIndex(ctx, s.Registry, ns, idx)
+	e.Releases[ver] = rel
+	if d := e.Releases[e.Latest].Description; d != "" {
+		e.Description = d
+	} else if ver == e.Latest && rel.Description != "" {
+		e.Description = rel.Description
+	}
+	return e
+}
+
+// RebuildIndex rebuilds namespace's index from what the registry holds:
+// every fragment the index already lists plus those names, each with
+// every version its repository has tagged, read from the fragments
+// themselves. A fragment with no published version is left out. It
+// returns the index written and its manifest's digest.
+//
+// A registry gives no portable way to list repositories, so a fragment the
+// index has lost must be named.
+func (c *Client) RebuildIndex(ctx context.Context, registry, namespace string, names []string) (*Index, string, error) {
+	old, err := c.ReadIndex(ctx, registry, namespace)
+	if err != nil {
+		return nil, "", err
+	}
+	all := map[string]bool{}
+	for n := range old.Fragments {
+		all[n] = true
+	}
+	for _, n := range names {
+		all[n] = true
+	}
+	idx := &Index{FormatVersion: format.FormatVersion, Fragments: map[string]IndexEntry{}}
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		e, rerr := c.rebuildEntry(ctx, registry, namespace, name)
+		if rerr != nil {
+			return nil, "", rerr
+		}
+		if len(e.Versions) > 0 {
+			idx.Fragments[name] = e
+		}
+	}
+	d, err := c.writeIndex(ctx, registry, namespace, idx)
+	if err != nil {
+		return nil, "", err
+	}
+	return idx, d, nil
+}
+
+func (c *Client) rebuildEntry(ctx context.Context, registry, namespace, name string) (IndexEntry, error) {
+	repo := name
+	if namespace != "" {
+		repo = namespace + "/" + name
+	}
+	s, err := source.Parse("oci://"+registry+"/"+repo, "", nil)
+	if err != nil {
+		return IndexEntry{}, err
+	}
+	vs, err := c.Versions(ctx, s)
+	if err != nil {
+		return IndexEntry{}, fmt.Errorf("%s: %w", s.Canonical(), err)
+	}
+	var e IndexEntry
+	for _, v := range vs {
+		rel, err := c.ReadRelease(ctx, s, v)
+		if err != nil {
+			return IndexEntry{}, fmt.Errorf("%s %s: %w", s.Canonical(), v, err)
+		}
+		e = withRelease(e, v, rel)
+	}
+	return e, nil
+}
+
+// ReadRelease reads version ver of s from the registry and describes it as
+// an index would.
+func (c *Client) ReadRelease(ctx context.Context, s source.Spec, ver string) (Release, error) {
+	repo, err := c.fragmentRepo(s)
+	if err != nil {
+		return Release{}, err
+	}
+	desc, err := repo.Resolve(ctx, TagOf(ver))
+	if err != nil {
+		return Release{}, err
+	}
+	digest := desc.Digest.String()
+	if desc.Size > maxFragmentBytes {
+		return Release{}, fmt.Errorf("manifest is %d bytes", desc.Size)
+	}
+	mb, err := content.FetchAll(ctx, repo, desc)
+	if err != nil {
+		return Release{}, err
+	}
+	m, err := decodeManifest(mb)
+	if err != nil {
+		return Release{}, err
+	}
+	if m.ArtifactType != ArtifactType || m.Config.MediaType != MediaConfig || m.Config.Size > maxFragmentBytes {
+		return Release{}, ErrNotFragment
+	}
+	cb, err := content.FetchAll(ctx, repo, m.Config)
+	if err != nil {
+		return Release{}, err
+	}
+	var cfg Config
+	if jerr := json.Unmarshal(cb, &cfg); jerr != nil {
+		return Release{}, fmt.Errorf("config: %w", jerr)
+	}
+	data, err := c.Fetch(ctx, s, digest, false)
+	if err != nil {
+		return Release{}, err
+	}
+	frag, err := format.Decode(s.Canonical()+"@"+ver, data, format.Limits{})
+	if err != nil {
+		return Release{}, err
+	}
+	return NewRelease(frag, digest, cfg.Requires), nil
 }
 
 func (c *Client) writeIndex(ctx context.Context, registry, namespace string, idx *Index) (string, error) {
@@ -111,9 +284,13 @@ func (c *Client) writeIndex(ctx context.Context, registry, namespace string, idx
 	if err != nil {
 		return "", err
 	}
+	idx.Schema = IndexSchema
 	b, err := json.Marshal(idx)
 	if err != nil {
 		return "", err
+	}
+	if len(b) > maxIndexBytes {
+		return "", fmt.Errorf("registry: the index would be %d bytes, more than %d", len(b), maxIndexBytes)
 	}
 	cfg, err := oras.PushBytes(ctx, repo, MediaIndexConfig, b)
 	if err != nil {

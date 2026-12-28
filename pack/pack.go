@@ -54,7 +54,7 @@ type Registry interface {
 	Select(ctx context.Context, s source.Spec, want string) (string, string, error)
 	Fetch(ctx context.Context, s source.Spec, digest string, offline bool) ([]byte, error)
 	Publish(ctx context.Context, s source.Spec, ver string, fragment []byte, cfg registry.Config) (string, error)
-	AddToIndex(ctx context.Context, s source.Spec, ver, description string) (string, error)
+	AddToIndex(ctx context.Context, s source.Spec, ver string, rel registry.Release) (string, error)
 	Sign(ctx context.Context, s source.Spec, digest string, signer registry.Signer) error
 }
 
@@ -250,12 +250,23 @@ func nextPatch(s string) string {
 // Signer signs every published step when one is given; see [Publish].
 type Signer = registry.Signer
 
+// PublishOptions configure [Publish].
+type PublishOptions struct {
+	// Signer, when set, signs every published step.
+	Signer Signer
+	// NoIndex leaves the namespace's index alone. Publishers that may run
+	// at once use it and leave the index to one serialized
+	// [registry.Client.RebuildIndex], which cannot lose an entry.
+	NoIndex bool
+}
+
 // Publish publishes every step of plan that is not reused, in order, adds
-// each to its namespace's index, and signs it when signer is set. With a
-// signer, a requirement that is not reused is refused before anything is
-// published: a release's identity is bound to its own tag, so it can sign
-// only the root.
-func Publish(ctx context.Context, r Registry, plan *Plan, signer Signer) error {
+// each to its namespace's index unless o.NoIndex, and signs it when
+// o.Signer is set. With a signer, a requirement that is not reused is
+// refused before anything is published: a release's identity is bound to
+// its own tag, so it can sign only the root.
+func Publish(ctx context.Context, r Registry, plan *Plan, o PublishOptions) error {
+	signer := o.Signer
 	if signer != nil {
 		for _, s := range plan.Steps {
 			if !s.Root && !s.Reused {
@@ -265,24 +276,32 @@ func Publish(ctx context.Context, r Registry, plan *Plan, signer Signer) error {
 		}
 	}
 	for i := range plan.Steps {
-		s := &plan.Steps[i]
-		if s.Reused {
+		if plan.Steps[i].Reused {
 			continue
 		}
-		cfg := registry.Config{Name: s.Name, Description: s.Description, Requires: s.Requires}
-		d, err := r.Publish(ctx, s.Source, s.Version, s.Data, cfg)
-		if err != nil {
+		if err := publishStep(ctx, r, &plan.Steps[i], o); err != nil {
 			return err
 		}
-		s.Digest = d
-		if _, err := r.AddToIndex(ctx, s.Source, s.Version, s.Description); err != nil {
+	}
+	return nil
+}
+
+// publishStep publishes one step, records it in the index unless
+// o.NoIndex, and signs it when o.Signer is set.
+func publishStep(ctx context.Context, r Registry, s *Step, o PublishOptions) error {
+	cfg := registry.Config{Name: s.Name, Description: s.Description, Requires: s.Requires}
+	d, err := r.Publish(ctx, s.Source, s.Version, s.Data, cfg)
+	if err != nil {
+		return err
+	}
+	s.Digest = d
+	if !o.NoIndex {
+		if err := addToIndex(ctx, r, s); err != nil {
 			return err
 		}
-		if signer != nil {
-			if err := r.Sign(ctx, s.Source, d, signer); err != nil {
-				return err
-			}
-		}
+	}
+	if o.Signer != nil {
+		return r.Sign(ctx, s.Source, d, o.Signer)
 	}
 	return nil
 }
@@ -387,4 +406,15 @@ func remove(n *yaml.Node, key string) {
 			return
 		}
 	}
+}
+
+// addToIndex records a published step, with its inputs and requirements,
+// in its namespace's index.
+func addToIndex(ctx context.Context, r Registry, s *Step) error {
+	frag, err := format.Decode(s.Name, s.Data, format.Limits{})
+	if err != nil {
+		return err
+	}
+	_, err = r.AddToIndex(ctx, s.Source, s.Version, registry.NewRelease(frag, s.Digest, s.Requires))
+	return err
 }

@@ -61,6 +61,20 @@ func (f *Fragment) Bind(name string, with map[string]*yaml.Node) (Values, error)
 	return vals, nil
 }
 
+// DefaultValue returns the value an unset input takes from its default, in
+// the shape [Fragment.Bind] gives it, and whether the input has a default.
+// [Decode] has already checked that a default fits its type.
+func (in Input) DefaultValue() (any, bool) {
+	if in.Default == nil {
+		return nil, false
+	}
+	v, err := convert(in.Type, in.Default)
+	if err != nil {
+		return nil, false
+	}
+	return v, true
+}
+
 // zero is the value an optional input with no default takes.
 func zero(typ string) any {
 	switch typ {

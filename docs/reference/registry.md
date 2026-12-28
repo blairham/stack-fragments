@@ -26,15 +26,63 @@ Any OCI registry that stores OCI 1.1 artifacts hosts fragments. Nothing here nee
 
 `<registry>/<namespace>/index:latest` is a manifest with
 `artifactType: application/vnd.stack-fragments.index.v1` whose config
-(`application/vnd.stack-fragments.index.config.v1+json`) lists each fragment's versions, latest
-version and description. It lets a registry be browsed without a catalog API. Publishing updates
-it. Two publishers updating one namespace at the same moment can drop an entry; the next publish
-restores it.
+(`application/vnd.stack-fragments.index.config.v1+json`) describes everything the namespace has
+published. It lets a namespace be browsed, and each fragment's inputs and requirements read,
+from the index alone, with no catalog API and nothing running.
+
+```json
+{
+  "schema": 2,
+  "formatVersion": "stack-fragments/v1alpha1",
+  "fragments": {
+    "db": {
+      "description": "A database at db:5432.",
+      "latest": "1.1.0",
+      "versions": ["1.0.0", "1.1.0"],
+      "releases": {
+        "1.1.0": {
+          "digest": "sha256:…",
+          "description": "A database at db:5432.",
+          "inputs": [
+            {"name": "port", "type": "int", "default": 5432, "description": "The port."},
+            {"name": "password_secret", "type": "string", "required": true}
+          ],
+          "requires": [{"source": "oci://registry.example.dev/acme/disk", "version": "^1"}]
+        }
+      }
+    }
+  }
+}
+```
+
+| Field | Since | |
+|---|---|---|
+| `fragments.<name>.latest`, `versions`, `description` | schema 1 | the highest version, every version lowest first, and the latest version's description |
+| `formatVersion` | schema 1 | the fragment format the namespace publishes |
+| `schema` | schema 2 | the index schema; absent in a schema-1 index |
+| `fragments.<name>.releases.<version>` | schema 2 | that version's manifest `digest`, `description`, `inputs` (sorted by name; `default` is a JSON value, absent when there is none) and `requires` |
+
+**Compatibility.** The media types never change for an addition. Every schema adds fields and
+changes none, so a reader of an older schema reads a newer index and ignores what it does not
+know. A reader of schema 2 reads a schema-1 index, or a version an older publisher added, with no
+`releases` entry for it, and reads that fragment from the registry instead. A changed meaning
+would be a new media type.
+
+**The index is not signed.** It is a convenience for browsing. A reader that trusts a namespace
+verifies the fragment at a release's `digest` (its signature names the version), never the index.
+
+**Who writes it.** `pack` adds each version it publishes, which is enough for one publisher at a
+time. Two publishers updating one index at the same moment can drop an entry. Publishers that may
+run at once (one CI job per fragment release, say) should publish with `pack -no-index` and leave
+the index to **one serialized `stack-fragments index rebuild`**, which rebuilds it from the
+registry's tags and cannot lose an entry. A registry offers no portable way to list repositories,
+so `index rebuild` takes the names of fragments the index does not list yet.
 
 ## Client
 
 - `Publish`, `Versions`, `Select` (an exactly named version wins before a constraint), `Fetch`,
-  `ReadIndex` and `AddToIndex`.
+  `ReadIndex`, `AddToIndex`, `RebuildIndex` and `ReadRelease` (one version as an index describes
+  it, read from the registry).
 - Credentials come only from options: a username and password, or an explicit path to a
   container-tools `config.json`. No environment variable or home directory is read.
 - Fetched fragments are cached by manifest digest, so a pinned fragment reads offline.
