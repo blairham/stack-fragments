@@ -8,3 +8,4 @@
 
 - `.claude/settings.json` allows the cheap local loop: `make build`, `go build`, `go vet` and
   narrowed `go test`.
+- `/check` (`.claude/commands/check.md`) builds, vets, format-checks and tests the module.

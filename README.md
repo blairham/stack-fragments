@@ -1,27 +1,81 @@
 # stack-fragments
 
 [![CI](https://github.com/blairham/stack-fragments/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/stack-fragments/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/blairham/stack-fragments?sort=semver)](https://github.com/blairham/stack-fragments/releases/latest)
 [![CodeQL](https://github.com/blairham/stack-fragments/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/stack-fragments/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/stack-fragments/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/stack-fragments)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/blairham/stack-fragments/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/stack-fragments)
+[![Go Reference](https://pkg.go.dev/badge/github.com/blairham/stack-fragments.svg)](https://pkg.go.dev/github.com/blairham/stack-fragments)
 [![Go version](https://img.shields.io/github/go-mod/go-version/blairham/stack-fragments)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Reusable fragments of [stack-spec](https://github.com/blairham/stack-spec) stacks. A fragment is
-a part of a stack (a database, a broker, the services around them) with typed inputs, published
-once and used by any stack that needs it.
+**stack-fragments** is reusable parts of [stack-spec](https://github.com/blairham/stack-spec)
+stacks: a database, a broker, the services around them, written once with typed inputs and used
+by any stack that needs them, pinned like an image digest.
 
 > **Status: pre-release.** The repository is being set up; the format and the resolver land in the
 > next pull requests. Until `v1`, breaking changes are allowed.
 
-It holds:
+## Why
 
-- **the fragment format:** a YAML document with typed inputs and requirements on other fragments;
+Every stack that needs a Postgres or a Kafka writes its own, and each copy drifts. Copying a
+service definition between repositories loses where it came from and what changed since. A
+fragment is published once, versioned, and pinned in each consumer's lock, so a fix reaches a
+stack only when its owner runs an explicit update and sees the diff.
+
+Anyone can run their own fragment registry: the registry protocol is OCI artifacts plus an index,
+with a reference server in this repository.
+
+## What works
+
+Nothing yet: this is the repository's setup. What it will hold:
+
+- **the fragment format:** a YAML document with typed inputs, strict binding, and requirements on
+  other fragments;
 - **resolution:** from git, an OCI registry, a local path, or the consuming repository itself;
 - **pinning:** one lock per consumer, holding immutable pins that move only on an explicit update;
-- **a registry protocol anyone can host:** OCI artifacts plus an index, with a reference server and
-  a client;
-- **`pack`:** builds publishable fragments, and publishes a fragment together with its requirements.
+- **a registry protocol anyone can host,** with a reference server and a client;
+- **`pack`:** builds publishable fragments, and publishes a fragment together with its
+  requirements.
+
+## Quick start
+
+Lands with the first release.
+
+## How it runs
+
+The resolver ships as a [plugin-registry](https://github.com/blairham/plugin-registry) plugin: a
+tool that uses fragments dials it with a stack file and a lock path, and gets back rendered stack
+files in merge order. Only a small format library (the types, the format version and the lock
+schema, with no network code) is compiled into the tool, so a resolver fix ships once rather than
+in every tool's release.
+
+## Documentation
+
+See [docs/](docs/README.md).
+
+### Known gaps
+
+- Everything: the format, resolver, lock, registry and `pack` are not built yet.
+
+## Tests
+
+```sh
+go test -race ./...
+```
+
+Tests never touch the network: git sources are tested against repositories the test creates, and
+OCI sources against a registry the test starts in-process.
+
+## Contributing
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first. Contributions require a
+signed [CLA](CLA.md). This project follows a [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Report vulnerabilities privately, never in a public issue: see [SECURITY.md](SECURITY.md). A pin
+the resolver should have refused, or a fragment that escaped its repository, is a vulnerability.
+
+Releases are signed with cosign: see [Verifying a release](SECURITY.md#verifying-a-release).
 
 ## License
 
