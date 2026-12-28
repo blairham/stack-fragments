@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/blairham/stack-fragments/security/advisories/new
+    about: Privately, please -- especially a pin that should have been refused, or a fragment that escaped its repository.
