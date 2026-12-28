@@ -6,5 +6,6 @@
 | [lock.md](lock.md) | The lock file's schema, its keys and how it is written |
 | [sources.md](sources.md) | The source grammar, registry templates, versions and suffixes, and the git fetcher |
 | [resolve.md](resolve.md) | Resolution order, dependsOn edges, conflicts, self inside fragments and the lock modes |
-| registry protocol | Publish, list, latest, fetch and verify (lands with the registry) |
+| [registry.md](registry.md) | Fragment artifacts, tags, the namespace index, the client and the reference server |
+| signing | Keyless signing and verification (lands with signing) |
 | CLI | `pack`, `publish` and the reference server (lands with `pack`) |
