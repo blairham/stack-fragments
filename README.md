@@ -26,10 +26,11 @@ with a reference server in this repository.
 
 ## What works
 
-Nothing yet: this is the repository's setup. What it will hold:
+- **The format library** ([`format`](docs/reference/format.md)): decoding a fragment, strict
+  binding, tokens, placement refusal, limits, and splitting a stack file's `use:` off.
 
-- **the fragment format:** a YAML document with typed inputs, strict binding, and requirements on
-  other fragments;
+Still to land:
+
 - **resolution:** from git, an OCI registry, a local path, or the consuming repository itself;
 - **pinning:** one lock per consumer, holding immutable pins that move only on an explicit update;
 - **a registry protocol anyone can host,** with a reference server and a client;
@@ -54,7 +55,9 @@ See [docs/](docs/README.md).
 
 ### Known gaps
 
-- Everything: the format, resolver, lock, registry and `pack` are not built yet.
+- The resolver, lock, registry and `pack` are not built yet.
+- Fragments have no features, outputs or capabilities ([RFC 0001](docs/rfcs/0001-fragment-format.md#known-gaps-accepted)):
+  an optional part is a fragment of its own.
 
 ## Tests
 
