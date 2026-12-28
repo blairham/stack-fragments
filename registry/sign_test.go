@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	protobundle "github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1"
@@ -19,8 +21,11 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/verify"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/blairham/stack-fragments/browse"
+	"github.com/blairham/stack-fragments/format"
 	"github.com/blairham/stack-fragments/lock"
 	"github.com/blairham/stack-fragments/registry"
+	"github.com/blairham/stack-fragments/registry/server"
 	"github.com/blairham/stack-fragments/resolve"
 )
 
@@ -235,5 +240,79 @@ func TestResolveVerifiesTrustedNamespaces(t *testing.T) {
 	)
 	if !errors.Is(err, registry.ErrUntrusted) {
 		t.Fatalf("resolve ^2: err = %v, want ErrUntrusted", err)
+	}
+}
+
+// TestBrowseVerifiesWithoutAStackFile inspects a signed fragment with the
+// trust given as request registries, as show's -issuer and -identity do,
+// first online and then offline from what the first read cached: the
+// index for selection, the fragment and its signatures.
+func TestBrowseVerifiesWithoutAStackFile(t *testing.T) {
+	vs, err := ca.NewVirtualSigstore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := server.New(server.Options{Dir: t.TempDir(), WriteToken: token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	host := strings.TrimPrefix(ts.URL, "http://")
+	s := spec(t, host, "acme/db")
+	pub := client(t, true)
+	d, err := pub.Publish(t.Context(), s, "1.0.0", frag("1"), registry.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := registry.Trust{Issuer: issuer, Identity: workflow}
+	if err = pub.Sign(t.Context(), s, d, virtualSigner{ca: vs, subject: trust.Subject("db", "1.0.0")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = pub.RebuildIndex(t.Context(), host, "acme", []string{"db"}); err != nil {
+		t.Fatal(err)
+	}
+	cache := t.TempDir()
+	reader, err := registry.New(registry.Options{CacheDir: cache, PlainHTTP: true, TrustedMaterial: vs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	regs := func(identity string) map[string]format.Registry {
+		return map[string]format.Registry{"flags": {
+			Template: "oci://" + host + "/acme/{name}", Issuer: issuer, Identity: identity,
+		}}
+	}
+	inspect := func(offline bool, identity string) (*resolve.Inspected, error) {
+		b, berr := browse.New(browse.Options{Client: reader, CacheDir: cache, Offline: offline})
+		if berr != nil {
+			t.Fatal(berr)
+		}
+		if !offline {
+			if _, ierr := b.Index(t.Context(), host, "acme"); ierr != nil {
+				t.Fatal(ierr)
+			}
+		}
+		return resolve.Inspect(t.Context(), resolve.Options{OCI: b.OCI()}, resolve.InspectRequest{
+			Source: "oci://" + host + "/acme/db", Version: "^1", Registries: regs(identity),
+		})
+	}
+	for _, offline := range []bool{false, true} {
+		if offline {
+			ts.Close() // offline must not need the registry at all
+		}
+		in, ierr := inspect(offline, workflow)
+		if ierr != nil || in.Signer != workflow+"@refs/tags/db/v1.0.0" || in.Pin != d {
+			t.Fatalf("offline=%v: %+v %v", offline, in, ierr)
+		}
+	}
+	if _, err = inspect(true, workflow+"-evil"); !errors.Is(err, registry.ErrUntrusted) {
+		t.Fatalf("another identity: err = %v", err)
+	}
+	empty, err := browse.New(browse.Options{Client: reader, CacheDir: t.TempDir(), Offline: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = empty.Index(t.Context(), host, "acme"); !errors.Is(err, registry.ErrNotCached) {
+		t.Fatalf("offline with nothing cached: err = %v", err)
 	}
 }
