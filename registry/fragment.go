@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
+	"oras.land/oras-go/v2/registry/remote/errcode"
 
 	"github.com/blairham/stack-fragments/format"
 	"github.com/blairham/stack-fragments/source"
@@ -151,7 +153,7 @@ func (c *Client) Versions(ctx context.Context, s source.Spec) ([]string, error) 
 		}
 		return nil
 	})
-	if errors.Is(err, errdef.ErrNotFound) {
+	if notFound(err) {
 		return nil, nil
 	}
 	return out, err
@@ -333,4 +335,10 @@ func decodeManifest(b []byte) (*ocispec.Manifest, error) {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// notFound says whether err is a registry's "no such repository or tag".
+func notFound(err error) bool {
+	var resp *errcode.ErrorResponse
+	return errors.Is(err, errdef.ErrNotFound) || (errors.As(err, &resp) && resp.StatusCode == http.StatusNotFound)
 }

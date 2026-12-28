@@ -8,4 +8,4 @@
 | [resolve.md](resolve.md) | Resolution order, dependsOn edges, conflicts, self inside fragments and the lock modes |
 | [registry.md](registry.md) | Fragment artifacts, tags, the namespace index, the client and the reference server |
 | [signing.md](signing.md) | Keyless signing, per-namespace trust and verification on resolve |
-| CLI | `pack`, `publish` and the reference server (lands with `pack`) |
+| [cli.md](cli.md) | `stack-fragments pack` (closure publishing and versions) and `serve` |
