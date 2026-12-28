@@ -1,0 +1,47 @@
+name: Bug report
+description: Something stack-fragments got wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **If stack-fragments fetched a source it was not
+        given, accepted a pin it should have refused, let a fragment escape the
+        repository or choose where it runs, or passed a URL or ref to git as an
+        option, that is a security issue** -- report it privately through
+        Security → Report a vulnerability, not here.
+
+        Stack files and locks can name hosts, registries and paths. Paste only
+        what reproduces the problem, and redact anything private.
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: "The stack-fragments version in your go.mod or lock, `go version` and `git --version`."
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - the fragment format, inputs and rendering
+        - resolution (git, OCI, local path, self)
+        - the lock and update
+        - the registry, publishing or pack
+        - something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The command or call you made and a minimal fragment and stack file that show it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: The error, the rendered output or log output. Redact anything private.
+      render: shell

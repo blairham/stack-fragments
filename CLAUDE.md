@@ -1,0 +1,11 @@
+# CLAUDE.md
+
+@AGENTS.md
+
+<!-- AGENTS.md is the cross-tool source of truth; this file adds only what is specific to Claude Code. -->
+
+## Claude Code-specific notes
+
+- `.claude/settings.json` allows the cheap local loop: `make build`, `go build`, `go vet` and
+  narrowed `go test`.
+- `/check` (`.claude/commands/check.md`) builds, vets, format-checks and tests the module.

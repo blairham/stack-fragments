@@ -1,0 +1,22 @@
+name: Feature request
+description: Something stack-fragments should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like stack-fragments to do?
+      description: The problem first, then the change you have in mind.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - the fragment format, inputs and rendering
+        - resolution and the lock
+        - the registry, publishing or pack
+        - something else
+    validations:
+      required: true
