@@ -130,6 +130,9 @@ func decodeRegistries(n *yaml.Node, path string, p *problems) map[string]Registr
 				"issuer":   func(v *yaml.Node, tp string) { r.Issuer = scalar(v, tp, p) },
 			})
 		}
+		if (r.Identity == "") != (r.Issuer == "") {
+			p.add(vp, "identity and issuer are given together: a signature is trusted for both, never one")
+		}
 		if n := strings.Count(r.Template, NameSubstitution); n != 1 {
 			p.add(vp, "a registry template holds %s exactly once, not %d times", NameSubstitution, n)
 		}

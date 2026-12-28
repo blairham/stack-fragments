@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/auth"
 	"oras.land/oras-go/v2/registry/remote/credentials"
@@ -72,6 +73,10 @@ type Options struct {
 	// of DockerConfig.
 	Username string
 	Password string
+	// TrustedMaterial holds the certificate authorities and transparency
+	// logs signatures are verified against: the public-good trusted root,
+	// or a private one. Nil refuses to verify.
+	TrustedMaterial root.TrustedMaterial
 	// PlainHTTP talks HTTP instead of HTTPS: for a registry on localhost.
 	PlainHTTP bool
 }

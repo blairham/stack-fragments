@@ -252,9 +252,9 @@ func (c *Client) fetchFragment(ctx context.Context, repo *remote.Repository, dig
 	if err != nil {
 		return nil, err
 	}
-	var m ocispec.Manifest
-	if jerr := json.Unmarshal(mb, &m); jerr != nil {
-		return nil, jerr
+	m, err := decodeManifest(mb)
+	if err != nil {
+		return nil, err
 	}
 	if m.ArtifactType != ArtifactType || len(m.Layers) != 1 || m.Layers[0].MediaType != MediaLayer {
 		return nil, ErrNotFragment
@@ -325,4 +325,12 @@ func writeCache(p string, b []byte) (err error) {
 		return cerr
 	}
 	return os.Rename(f.Name(), p)
+}
+
+func decodeManifest(b []byte) (*ocispec.Manifest, error) {
+	var m ocispec.Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	return &m, nil
 }
